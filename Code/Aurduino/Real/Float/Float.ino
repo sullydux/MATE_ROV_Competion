@@ -6,6 +6,8 @@
 #include <cmath>
 #include "MS5837.h"
 #include <BH1750.h>
+#include <sys/time.h>
+#include <time.h>
 
 /*
 Hello dear readers of this code. This will be my only comment.
@@ -70,7 +72,8 @@ const char PAGE[] PROGMEM = R"rawliteral(
 		}
 		document.querySelectorAll("button").forEach(b => {
 			b.onclick = () => {
-				fetch("/" + b.dataset.name)
+				const url = "/" + b.dataset.name + (b.dataset.name === "Start_Mission" ? "?t=" + Date.now() : "");
+				fetch(url)
 					.then(r => b.dataset.name === "Reload" ? r.json().then(fill) : null)
 					.catch(() => {});
 			};
@@ -110,15 +113,35 @@ const char PAGE[] PROGMEM = R"rawliteral(
 </html>
 )rawliteral";
 
+void setClockFromMs(uint64_t ms) {
+	struct timeval tv;
+	tv.tv_sec = (time_t)(ms / 1000ULL);
+	tv.tv_usec = (suseconds_t)((ms % 1000ULL) * 1000ULL);
+	settimeofday(&tv, NULL);
+}
+
+String utcNow() {
+	time_t now;
+	time(&now);
+	if (now < 1700000000) return "Not synced";
+	struct tm t;
+	gmtime_r(&now, &t);
+	char buf[24];
+	strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &t);
+	return String(buf);
+}
+
 void handleRoot() {
 	server.send_P(200, "text/html", PAGE);
 }
 
 void Start_Mission() {
 	Serial.println("Start_Mission");
+	if (server.hasArg("t")) {
+		setClockFromMs(strtoull(server.arg("t").c_str(), NULL, 10));
+	}
 	if (on_mission == 1) {
 		server.send(451, "text/plain", "Impatient for next mission art thou.");
-		messurement_number = 0;
 		return;
 	}
 	else {
@@ -141,6 +164,9 @@ void Messure() {
 	sensor.read();
 	data[messurement_number].Sun_Levels = lightMeter.readLightLevel();
 	data[messurement_number].Pressure = sensor.pressure();
+	data[messurement_number].Depth = sensor.depth();
+	data[messurement_number].Temperature = sensor.temperature();
+	data[messurement_number].Zulu_Time = utcNow();
 }
 
 void Reload() {
@@ -196,6 +222,9 @@ void handleNotFound() {
 void setup() {
 	Serial.begin(115200);
 	Wire.begin();
+	sensor.init();
+	sensor.setModel(MS5837::MS5837_30BA); // or MS5837_02BA, match your part
+	sensor.setFluidDensity(997); // freshwater kg/m^3; 1029 for seawater
 	lightMeter.begin();
 
 	WiFi.softAP(ssid, password);
