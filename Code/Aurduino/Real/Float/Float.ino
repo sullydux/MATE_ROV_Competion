@@ -12,7 +12,32 @@
 /*
 Hello dear readers of this code. This will be my only comment.
 Webpage: http://192.168.4.1
-Good luck furture Charlie or other viewers/editors.
+
+ESP32-Connector:
+Black: GND
+Red: 3V3
+Green: D22
+Yellow: D21
+
+Connectors:
+red: 3V3
+black: GND
+white: D22
+blue: D21
+
+Bar 02:
+red: 3V3
+black: GND
+green: D22
+white: D21
+
+Light:
+red: 3V3
+black: GND
+green: D22
+yellow: D21
+
+Good luck furture viewers/editors.
 */
 
 String Number_of_Company = "Unknown";
@@ -222,8 +247,9 @@ void handleNotFound() {
 void setup() {
 	Serial.begin(115200);
 	Wire.begin();
+	myservo.write(90);
 	sensor.init();
-	sensor.setModel(MS5837::MS5837_30BA); // or MS5837_02BA, match your part
+	sensor.setModel(MS5837::MS5837_02BA);
 	sensor.setFluidDensity(997); // freshwater kg/m^3; 1029 for seawater
 	lightMeter.begin();
 

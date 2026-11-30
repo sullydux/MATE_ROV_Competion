@@ -1,57 +1,36 @@
 #include <ESP32Servo.h>
 // https://lastminuteengineers.com/esp32-servo-motor-tutorial/
 
-
 Servo myservo;
 
-int pos = 0;
-int repeats = 50;
-int go = 0;
-int goes = 0;
-int maxMS = 24000;
-int minMS = 1000;
-
 int servoPin = 13;
+int waitMS = 10000;
 
 void setup() {
-  ESP32PWM::allocateTimer(0);
-  ESP32PWM::allocateTimer(1);
-  ESP32PWM::allocateTimer(2);
-  ESP32PWM::allocateTimer(3);
+	ESP32PWM::allocateTimer(0);
+	ESP32PWM::allocateTimer(1);
+	ESP32PWM::allocateTimer(2);
+	ESP32PWM::allocateTimer(3);
 
-  myservo.setPeriodHertz(50);
-  myservo.attach(servoPin, 500, 2400);
+	myservo.setPeriodHertz(50);
+	myservo.attach(servoPin, 1000, 2000);
+	myservo.writeMicroseconds(1500);
+
+	// Wait
+	delay(waitMS);
+
+	// Servo test: sweep out and back, then return to center
+	for (int pos = 1000; pos <= 2000; pos += 1) {
+		myservo.writeMicroseconds(pos);
+		delay(15);
+	}
+	for (int pos = 2000; pos >= 1000; pos -= 1) {
+		myservo.writeMicroseconds(pos);
+		delay(15);
+	}
+	myservo.writeMicroseconds(1500);
 }
 
 void loop() {
-  while (goes <= repeats) {
-    while (go <= 10) {
-      myservo.write(0);
-      delay(500);
-      myservo.write(180);
-      delay(500);
-      myservo.write(90);
-      delay(500);
-      myservo.write(180);
-      delay(500);
-      myservo.write(90);
-      delay(500);
-      myservo.write(0);
-      delay(500);
-      myservo.write(90);
-      delay(500);
-      myservo.write(0);
-      delay(500);
-      go += 1;
-    }
-    while (go <= 30) {
-      myservo.write(0);
-      delay(500);
-      myservo.write(180);
-      delay(500);
-      go += 1;
-    }
-    delay(random(maxMS, minMS));
-    goes += 1;
-  }
+	// Nothing, test runs once
 }
