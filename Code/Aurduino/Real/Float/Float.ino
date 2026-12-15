@@ -172,17 +172,58 @@ void Start_Mission() {
 	else {
 		server.send(200, "text/plain", "'Things are now set in motion that cannot be undone' - Gandalf");
 		on_mission = 1;
-
+/*
     myservo.write(0);
     delay(200);
     myservo.write(180);
     delay(200);
 		Messure();
+*/
+
+		Goto(0);
+		delay(800);
+		for (int i = 0; i <7; i++) {
+			delay(200);
+			Goto(-2);
+			Messure();
+		}
+			delay(100);
+			Goto(-4);
+			Messure();
+			delay(100);
+			Goto(-3.5);
+			Messure();
+			delay(100);
+			Goto(-3);
+			Messure();
+			delay(100);
+			Goto(-2.5);
+			Messure();
+			delay(100);
+			Goto(-2);
+			Messure();
+			delay(100);
+			Goto(-1.5);
+			Messure();
+			delay(100);
+			Goto(-1);
+			Messure();
+			delay(100);
+			Goto(-0.5;
+			Messure();
+			delay(100);
+			Goto(0);
+			Messure();
+			delay(500);
 
 		on_mission = 0;
 		messurement_number = 0;
 		return;
 	}
+}
+
+void Goto(depth) {
+	myservo.writeMicroseconds(1500);
 }
 
 void Messure() {
@@ -192,6 +233,7 @@ void Messure() {
 	data[messurement_number].Depth = sensor.depth();
 	data[messurement_number].Temperature = sensor.temperature();
 	data[messurement_number].Zulu_Time = utcNow();
+	messurement_number++;
 }
 
 void Reload() {
@@ -200,11 +242,11 @@ void Reload() {
 	for (int i = 0; i < DATA_COUNT; i++) {
 		if (i > 0) json += ",";
 		json += "{\"company\":\"" + data[i].Number_De_Company + "\"";
-		json += ",\"zulu\":\"" + data[i].Zulu_Time + "\"";
-		json += ",\"pressure\":" + String(data[i].Pressure, 2);
-		json += ",\"depth\":" + String(data[i].Depth, 2);
-		json += ",\"light\":\"" + String(data[i].Sun_Levels, 2) + " lux\"";
-		json += ",\"temp\":" + String(data[i].Temperature, 2);
+		json += ",\"zulu\":\"" + data[i].Zulu_Time + " UTC time\"";
+		json += ",\"pressure\":\"" + String(data[i].Pressure * 100.0, 0) + " Pa\"";
+		json += ",\"depth\":\"" + String(data[i].Depth, 2) + " M\"";
+		json += ",\"light\":\"" + String(data[i].Sun_Levels, 2) + " Lux\"";
+		json += ",\"temp\":\"" + String(data[i].Temperature, 2) + " C\"";
 		json += "}";
 	}
 	json += "]}";
@@ -262,8 +304,9 @@ void setup() {
 	server.on("/Emergency_Emergency_Emergency", Emergency_Emergency_Emergency);
 	server.onNotFound(handleNotFound);
 	server.begin();
-  myservo.setPeriodHertz(50);
-  myservo.attach(servoPin, 500, 2400);
+	myservo.setPeriodHertz(50);
+	myservo.attach(servoPin, 1000, 2000);
+	myservo.writeMicroseconds(1500);
 
 
 	Reset();
