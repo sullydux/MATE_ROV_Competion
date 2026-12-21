@@ -1,7 +1,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESP32Servo.h> 
-#include <PID_v1.h>
+#include <QuickPID.h>
 #include <string>
 #include <cmath>
 #include "MS5837.h"
@@ -48,9 +48,8 @@ const int servoPin = 13;
 int on_mission = 0;
 int go = 0;
 int messurement_number = 0;
-
-const int DATA_COUNT = 17;
-
+int pump = 0;
+const int DATA_COUNT = 16;
 struct part_data {
 	String Number_De_Company = Number_of_Company;
 	String Zulu_Time;
@@ -59,11 +58,20 @@ struct part_data {
 	float Sun_Levels = 0.0;
 	float Temperature = 0.0;
 };
-
+float Kp = 1.0, Ki = 0.1, Kd = 0.5;                    // tune
+float Setpoint = 0.0, Input = 0.0, Output = 0.0;
+float depth_tol = 0.3;                                 // tune
+unsigned long HOLDMS = 500;
+unsigned long reached = 0;
+unsigned long leave = 0;
+long fill_time = 20000.0, empty_time = -20000.0;            // tune, make it bit shorter so saftey
+long fill_empty_time = 0.0;
+QuickPID myPID(&Input, &Output, &Setpoint);
 part_data data[DATA_COUNT];
 MS5837 sensor;
 BH1750 lightMeter;
 WebServer server(80);
+int reverse = 1;                                       // tune
 Servo myservo;
 
 const char PAGE[] PROGMEM = R"rawliteral(
@@ -107,31 +115,31 @@ const char PAGE[] PROGMEM = R"rawliteral(
 	<table>
 		<tr>
 			<th>Depth: </th>
-			<th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-4M</th><th>-3.5M</th><th>-3M</th><th>-2.5M</th><th>-2M</th><th>-1.5M</th><th>-1M</th><th>-0.5M</th><th>0M</th>
+			<th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-2M Way Down</th><th>-4M</th><th>-3.5M</th><th>-3M</th><th>-2.5M</th><th>-2M</th><th>-1.5M</th><th>-1M</th><th>-0.5M</th><th>0M</th>
 		</tr>
 		<tr>
 			<th>Company Number</th>
-			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
 		</tr>
 		<tr>
 			<th>Zulu Time</th>
-			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
 		</tr>
 		<tr>
 			<th>Pressure</th>
-			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
 		</tr>
 		<tr>
 			<th>Depth</th>
-			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
 		</tr>
 		<tr>
 			<th>Light</th>
-			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
 		</tr>
 		<tr>
 			<th>Temperature</th>
-			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+			<td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td>
 		</tr>
 	</table>
 </body>
@@ -162,67 +170,132 @@ void handleRoot() {
 
 void Start_Mission() {
 	Serial.println("Start_Mission");
+	messurement_number = 0;
 	if (server.hasArg("t")) {
 		setClockFromMs(strtoull(server.arg("t").c_str(), NULL, 10));
 	}
-	if (on_mission == 1) {
-		server.send(451, "text/plain", "Impatient for next mission art thou.");
-		return;
-	}
-	else {
-		server.send(200, "text/plain", "'Things are now set in motion that cannot be undone' - Gandalf");
-		on_mission = 1;
-/*
-    myservo.write(0);
-    delay(200);
-    myservo.write(180);
-    delay(200);
-		Messure();
-*/
+	server.send(200, "text/plain", "'Things are now set in motion that cannot be undone' - Gandalf");
+	on_mission = 1;
+	myPID.Initialize();
 
-		Goto(0);
-		delay(800);
-		for (int i = 0; i <7; i++) {
-			delay(200);
-			Goto(2);
-			Messure();
-		}
-			delay(100);
-			Goto(4);
-			Messure();
-			delay(100);
-			Goto(3.5);
-			Messure();
-			delay(100);
-			Goto(3);
-			Messure();
-			delay(100);
-			Goto(2.5);
-			Messure();
-			delay(100);
-			Goto(2);
-			Messure();
-			delay(100);
-			Goto(1.5);
-			Messure();
-			delay(100);
-			Goto(1);
-			Messure();
-			delay(100);
-			Goto(0.5;
-			Messure();
-			delay(100);
-			Goto(0);
-			Messure();
-			delay(500);
-
-		on_mission = 0;
-		messurement_number = 0;
-		return;
+	Goto(0.0, false);
+	Stay(150);
+	for (int i = 0; i <7; i++) {
+		Goto(2.0, true);
+		Stay(1000);
 	}
+	Goto(4.0, true);
+	Stay(150);
+	Goto(3.5, true);
+	Stay(150);
+	Goto(3.0, true);
+	Stay(150);
+	Goto(2.5, true);
+	Stay(150);
+	Goto(2.0, true);
+	Stay(150);
+	Goto(1.5, true);
+	Stay(150);
+	Goto(1.0, true);
+	Stay(150);
+	Goto(0.5, true);
+	Stay(150);
+	Goto(0.0, true);
+	Stay(200);
+
+	on_mission = 0;
+	myservo.writeMicroseconds(1500);
+	messurement_number = 0;
+	return;
 }
 
-void Goto(depth) {
+void Goto(float depth, bool messure) {
+	sensor.read();
+	Input = sensor.depth();
+	Setpoint = depth;
+	leave = 0;
+	int pump_moving = 0;
+	unsigned long old_time = millis();
+	reached = 0;
+	pump = 0;
+	while (leave == 0) {
+		sensor.read();
+		Input = sensor.depth();
+
+		if (pump_moving > 0){
+			fill_empty_time += millis() - old_time;
+		}
+		else if (pump_moving < 0){
+			fill_empty_time -= millis() - old_time;
+		}
+		else {
+			fill_empty_time += 0.0;
+		}
+
+		myPID.Compute();
+		if (Output * reverse > 0){
+			pump = 1;
+		}
+		else if (Output * reverse < 0){
+			pump = -1;
+		}
+		else{
+			pump = 0;
+		}
+
+		if (fill_empty_time <= fill_time && pump > 0){
+			myservo.writeMicroseconds(pump * 500 + 1500);
+			pump_moving = 1;
+		}
+		if (fill_empty_time >= empty_time && pump < 0){
+			myservo.writeMicroseconds(pump * 500 + 1500);
+			pump_moving = -1;
+		}
+		if (fill_empty_time > fill_time && pump > 0){
+			myservo.writeMicroseconds(1500);
+			pump_moving = 0;
+		}
+		if (fill_empty_time < empty_time && pump < 0){
+			myservo.writeMicroseconds(1500);
+			pump_moving = 0;
+		}
+		if (pump == 0) {
+			myservo.writeMicroseconds(pump * 500 + 1500);
+			pump_moving = 0;
+		}
+		old_time = millis();
+
+		if (fabs(Setpoint - Input) < depth_tol) {
+			if (reached == 0) {
+				reached = millis();
+			}
+			else if (millis() - HOLDMS > reached) {
+				leave = 1;
+			}
+			else {
+				leave = 0;
+			}
+		}
+		else {
+			reached = 0;
+		}
+	}
+	if (messure) {
+		Messure();
+	}
+	myservo.writeMicroseconds(1500);
+}
+
+void Stay(unsigned long time) {
+	sensor.read();
+	Input = sensor.depth();
+	unsigned long start = millis();
+	while (millis() - start < time) {
+		sensor.read();
+		Input = sensor.depth();
+		myPID.Compute();
+		myservo.writeMicroseconds(Output * 500 * reverse + 1500);
+	}
 	myservo.writeMicroseconds(1500);
 }
 
@@ -269,6 +342,17 @@ void Reset() {
 	}
 }
 
+void Reset_Data() {
+	for (int i = 0; i < DATA_COUNT; i++){
+		data[i].Number_De_Company = Number_of_Company;
+		data[i].Zulu_Time = "0000-00-00 00:00:00";
+		data[i].Depth = 0.0;
+		data[i].Pressure = 0.0;
+		data[i].Sun_Levels = 0.0;
+		data[i].Temperature = 0.0;
+	}
+}
+
 void Emergency_Emergency_Emergency() {
 	Serial.println("Emergency_Emergency_Emergency");
 	server.send(200, "text/plain", "Warning - Emergency Data has been loaded - Warning");
@@ -289,7 +373,6 @@ void handleNotFound() {
 void setup() {
 	Serial.begin(115200);
 	Wire.begin();
-	myservo.write(90);
 	sensor.init();
 	sensor.setModel(MS5837::MS5837_02BA);
 	sensor.setFluidDensity(997); // freshwater kg/m^3; 1029 for seawater
@@ -307,10 +390,12 @@ void setup() {
 	myservo.setPeriodHertz(50);
 	myservo.attach(servoPin, 1000, 2000);
 	myservo.writeMicroseconds(1500);
+	myPID.SetOutputLimits(-1, 1);
+	myPID.SetTunings(Kp, Ki, Kd);
+	myPID.SetMode(myPID.Control::automatic);
 
 
-	Reset();
-	Reload();
+	Reset_Data();
 }
 
 void loop() {

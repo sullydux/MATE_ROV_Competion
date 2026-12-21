@@ -1,19 +1,20 @@
 /********************************************************
- * PID Basic Example
- * Reading analog input 0 to control analog PWM output 3
+   PID Basic Example
+   Reading analog input 0 to control analog PWM output 3
  ********************************************************/
 
-#include <PID_v1.h>
+#include <QuickPID.h>
 
 #define PIN_INPUT 0
 #define PIN_OUTPUT 3
 
 //Define Variables we'll be connecting to
-double Setpoint, Input, Output;
+float Setpoint, Input, Output;
 
-//Specify the links and initial tuning parameters
-double Kp=2, Ki=5, Kd=1;
-PID myPID(&Input, &Output, &Setpoint, Kp, Ki, Kd, DIRECT);
+float Kp = 2, Ki = 5, Kd = 1;
+
+//Specify PID links
+QuickPID myPID(&Input, &Output, &Setpoint);
 
 void setup()
 {
@@ -21,8 +22,11 @@ void setup()
   Input = analogRead(PIN_INPUT);
   Setpoint = 100;
 
+  //apply PID gains
+  myPID.SetTunings(Kp, Ki, Kd);
+
   //turn the PID on
-  myPID.SetMode(AUTOMATIC);
+  myPID.SetMode(myPID.Control::automatic);
 }
 
 void loop()
@@ -31,5 +35,3 @@ void loop()
   myPID.Compute();
   analogWrite(PIN_OUTPUT, Output);
 }
-
-
