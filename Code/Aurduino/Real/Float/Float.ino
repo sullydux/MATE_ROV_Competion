@@ -58,7 +58,7 @@ struct part_data {
 	float Sun_Levels = 0.0;
 	float Temperature = 0.0;
 };
-float Kp = 1.0, Ki = 0.1, Kd = 0.5;                    // tune
+float Kp = 1.0, Ki = 0.0, Kd = 3.0;                    // tune
 float Setpoint = 0.0, Input = 0.0, Output = 0.0;
 float depth_tol = 0.3;                                 // tune
 unsigned long HOLDMS = 500;
@@ -176,6 +176,7 @@ void Start_Mission() {
 	}
 	server.send(200, "text/plain", "'Things are now set in motion that cannot be undone' - Gandalf");
 	on_mission = 1;
+	Output = 0;
 	myPID.Initialize();
 
 	Goto(0.0, false);
@@ -260,7 +261,7 @@ void Goto(float depth, bool messure) {
 			pump_moving = 0;
 		}
 		if (pump == 0) {
-			myservo.writeMicroseconds(pump * 500 + 1500);
+			myservo.writeMicroseconds(1500);
 			pump_moving = 0;
 		}
 		old_time = millis();
@@ -289,12 +290,56 @@ void Goto(float depth, bool messure) {
 void Stay(unsigned long time) {
 	sensor.read();
 	Input = sensor.depth();
+  int pump_moving = 0;
+  unsigned long old_time = millis();
+	pump = 0;
 	unsigned long start = millis();
 	while (millis() - start < time) {
-		sensor.read();
-		Input = sensor.depth();
-		myPID.Compute();
-		myservo.writeMicroseconds(Output * 500 * reverse + 1500);
+    sensor.read();
+    Input = sensor.depth();
+
+    if (pump_moving > 0){
+      fill_empty_time += millis() - old_time;
+    }
+    else if (pump_moving < 0){
+      fill_empty_time -= millis() - old_time;
+    }
+    else {
+      fill_empty_time += 0.0;
+    }
+
+    myPID.Compute();
+    if (Output * reverse > 0){
+      pump = 1;
+    }
+    else if (Output * reverse < 0){
+      pump = -1;
+    }
+    else{
+      pump = 0;
+    }
+
+    if (fill_empty_time <= fill_time && pump > 0){
+      myservo.writeMicroseconds(pump * 500 + 1500);
+      pump_moving = 1;
+    }
+    if (fill_empty_time >= empty_time && pump < 0){
+      myservo.writeMicroseconds(pump * 500 + 1500);
+      pump_moving = -1;
+    }
+    if (fill_empty_time > fill_time && pump > 0){
+      myservo.writeMicroseconds(1500);
+      pump_moving = 0;
+    }
+    if (fill_empty_time < empty_time && pump < 0){
+      myservo.writeMicroseconds(1500);
+      pump_moving = 0;
+    }
+    if (pump == 0) {
+      myservo.writeMicroseconds(1500);
+      pump_moving = 0;
+    }
+    old_time = millis();
 	}
 	myservo.writeMicroseconds(1500);
 }
